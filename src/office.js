@@ -341,6 +341,8 @@ export class World {
     this.actions = { idle: this.mixer.clipAction(clip('idle')), walk: this.mixer.clipAction(clip('walk')), run: this.mixer.clipAction(clip('run')) };
     Object.values(this.actions).forEach((a) => { a.play(); a.setEffectiveWeight(0); });
     this.actions.idle.setEffectiveWeight(1); this.current = 'idle';
+    // pas plus rapides, accordés à la nouvelle vitesse de déplacement
+    this.actions.walk.timeScale = 1.35; this.actions.run.timeScale = 1.2;
     // ombre de contact douce sous l'avatar (fonctionne même sans occlusion ambiante)
     const sc = document.createElement('canvas'); sc.width = sc.height = 128; const sx = sc.getContext('2d');
     const gr = sx.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(0,0,0,0.75)'); gr.addColorStop(0.45, 'rgba(0,0,0,0.38)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
@@ -416,12 +418,12 @@ export class World {
     const kx = (this.keys.has('r') ? 1 : 0) - (this.keys.has('l') ? 1 : 0), kz = (this.keys.has('b') ? 1 : 0) - (this.keys.has('f') ? 1 : 0);
     if (this.enabled && (kx || kz)) {
       const run = this.keys.has('run'); this.fade(run ? 'run' : 'walk');
-      this.step(new THREE.Vector3(kx, 0, kz).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), this.camYaw + this.userYaw), run ? 5 : 2, dt); this.checkPads();
+      this.step(new THREE.Vector3(kx, 0, kz).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), this.camYaw + this.userYaw), run ? 6.2 : 2.9, dt); this.checkPads();
     } else if (this.target) {
       const p = this.avatar.position; const d = this.target.clone().sub(p); d.y = 0; const dist = d.length();
       if (dist > 0.12) {
-        const run = dist > 6; this.fade(run ? 'run' : 'walk');
-        const moved = this.step(d.normalize(), run ? 5 : 2, dt);
+        const run = dist > 4; this.fade(run ? 'run' : 'walk');
+        const moved = this.step(d.normalize(), run ? 6.2 : 2.9, dt);
         this.stuck = moved ? 0 : this.stuck + dt;
         if (this.stuck > 0.4) { this.target = null; this.pendingZone = null; this.fade('idle'); }
         else this.checkPads();
@@ -443,7 +445,7 @@ export class World {
     this.camera.position.lerp(want, 1 - Math.exp(-dt * 4));
     this.camLook.lerp(this.avatar.position.clone().add(fwd).setY(1.3), 1 - Math.exp(-dt * 6));
     this.camera.lookAt(this.camLook);
-    this.drawMinimap();
+    const now = performance.now(); if (now - (this.lastMini || 0) > 60) { this.lastMini = now; this.drawMinimap(); }
   }
 
   // ---------- mini-carte ----------

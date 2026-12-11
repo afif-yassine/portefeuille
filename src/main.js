@@ -66,7 +66,37 @@ const grade = new ShaderPass({
     }`,
 });
 composer.addPass(renderPass); composer.addPass(ao); composer.addPass(bloom); composer.addPass(new OutputPass()); composer.addPass(grade);
+// ---------- qualité adaptative : on vise ~50 img/s sur toute machine ----------
+// niveaux : [densité de pixels, occlusion ambiante]
+const LEVELS = [[Math.min(devicePixelRatio, 1.5), true], [1.15, true], [1.0, false], [0.85, false], [0.72, false], [0.6, false]];
+let qLevel = hiQ ? 1 : 3, qAcc = 0, qN = 0, qCool = 0, qUps = 0, qGood = 0;
+// chaque scène garde son propre niveau : la Terre est légère, le bureau beaucoup plus lourd
+const qScene = new Map();
+function setQuality(l) {
+  qLevel = Math.max(0, Math.min(LEVELS.length - 1, l)); const [pr, useAO] = LEVELS[qLevel];
+  renderer.setPixelRatio(pr); composer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+  aoAllowed = useAO; ao.enabled = aoAllowed && active === world;
+  // machines modestes : ombres figées (calculées une fois), puis plus de halo au niveau le plus bas
+  renderer.shadowMap.autoUpdate = qLevel < 3; renderer.shadowMap.needsUpdate = true;
+  bloom.enabled = qLevel < LEVELS.length - 1;
+}
+function governQuality(rawDt) {
+  if (qCool > 0) { qCool -= rawDt; return; }
+  qAcc += rawDt; qN++;
+  if (qAcc < 1) return;
+  const fpsNow = qN / qAcc; qAcc = 0; qN = 0;
+  if (fpsNow < 42 && qLevel < LEVELS.length - 1) { setQuality(qLevel + (fpsNow < 28 ? 2 : 1)); qCool = 0.5; qGood = 0; }
+  else if (fpsNow > 58 && qLevel > 0 && qUps < 2) { if (++qGood >= 3) { setQuality(qLevel - 1); qUps++; qGood = 0; qCool = 0.5; } }
+  else qGood = 0;
+  qScene.set(active, qLevel);
+}
+
 function show(s) {
+  if (active !== s) {
+    qScene.set(active, qLevel); qUps = 0; qGood = 0; qAcc = 0; qN = 0; qCool = 0.8;
+    const def = s === world ? (hiQ ? 2 : 3) : (hiQ ? 1 : 2);
+    active = s; setQuality(qScene.get(s) ?? def);
+  }
   active = s; renderPass.scene = s.scene; renderPass.camera = s.camera;
   ao.enabled = hiQ && aoAllowed && s === world; grade.uniforms.uVig.value = s === earth ? 0.28 : 0.4;
   // lumière douce pour les yeux : exposition et halo réduits
@@ -85,30 +115,14 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); ao.setSize(innerWidth, innerHeight); labels.setSize(innerWidth, innerHeight);
 });
 
-// ---------- qualité adaptative : on vise ~50 img/s sur toute machine ----------
-// niveaux : [densité de pixels, occlusion ambiante]
-const LEVELS = [[Math.min(devicePixelRatio, 1.5), true], [1.15, true], [1.0, false], [0.85, false], [0.72, false], [0.6, false]];
-let qLevel = hiQ ? 1 : 3, qAcc = 0, qN = 0, qCool = 0, qUps = 0;
-function setQuality(l) {
-  qLevel = Math.max(0, Math.min(LEVELS.length - 1, l)); const [pr, useAO] = LEVELS[qLevel];
-  renderer.setPixelRatio(pr); composer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
-  aoAllowed = useAO; ao.enabled = aoAllowed && active === world;
-}
-function governQuality(rawDt) {
-  if (qCool > 0) { qCool -= rawDt; return; }
-  qAcc += rawDt; qN++;
-  if (qAcc < 2) return;
-  const fpsNow = qN / qAcc; qAcc = 0; qN = 0;
-  if (fpsNow < 42 && qLevel < LEVELS.length - 1) { setQuality(qLevel + 1); qCool = 1; }
-  else if (fpsNow > 58 && qLevel > 0 && qUps < 3) { setQuality(qLevel - 1); qUps++; qCool = 1; }
-}
-
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   if (!running) return;
-  const raw = clock.getDelta(), dt = Math.min(raw, 0.05);
+  const raw = clock.getDelta(), dt = Math.min(raw, 0.1);
   if (raw < 0.5) governQuality(raw);
-  if (active === world) world.update(dt); else if (active === earth) earth.update(dt); else mind.update(dt);
+  // sur un PC lent, on fait plusieurs petits pas par image : l'avatar garde sa vraie vitesse au lieu de marcher au ralenti
+  if (active === world) { let rem = Math.min(raw, 0.2); while (rem > 1e-4) { const d = Math.min(rem, 0.05); world.update(d); rem -= d; } }
+  else if (active === earth) earth.update(dt); else mind.update(dt);
   grade.uniforms.uTime.value = (grade.uniforms.uTime.value + 1.7) % 100;
   composer.render(); labels.render(active.scene, active.camera);
 });
@@ -266,15 +280,15 @@ async function playIntro() {
   $('#earth-ui').hidden = false; $('#credits').hidden = false;
   clearInterval(creditsTimer); creditsTimer = setInterval(() => { $('#credits-text').textContent = earth.attributions(); }, 1000);
   caption("Quelque part dans l'univers… la Terre");
-  idleAdvance(9000, land);
+  idleAdvance(5000, land);
 }
 function land() {
   if (earth.phase !== 'globe') return;
   clearInterval(autoTimer); $('#earth-ui').hidden = true; caption('Europe · France');
-  earth.fly(reduced ? 3 : 13, () => {
+  earth.fly(reduced ? 3 : 9, () => {
     caption(`${profile.city.name} · ${profile.city.country}`);
     $('#to-home').hidden = false;
-    idleAdvance(10000, goHome);
+    idleAdvance(4000, goHome);
   });
   introTl = gsap.timeline().add(() => caption(`${profile.city.name} · ${profile.city.country}`), reduced ? 2 : 7.5);
 }
@@ -284,10 +298,10 @@ $('#to-scan').addEventListener('click', () => startScan());
 function goHome() {
   if (earth.phase !== 'paris' || $('#to-home').hidden) return;
   clearInterval(autoTimer); $('#to-home').hidden = true; caption('Direction l’est de Paris…');
-  earth.flyHome(reduced ? 3 : 9, () => {
+  earth.flyHome(reduced ? 3 : 6.5, () => {
     caption(`${HOME.label} · chez moi`);
     $('#to-scan').hidden = false;
-    idleAdvance(12000, startScan);
+    idleAdvance(5000, startScan);
   });
 }
 $('#to-home').addEventListener('click', goHome);
