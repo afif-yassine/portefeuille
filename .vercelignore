@@ -1,0 +1,10 @@
+.env
+.env.*
+raw
+blender
+plan
+tools
+dist
+node_modules
+*.log
+public/video/intro.mp4

@@ -1,0 +1,17 @@
+node_modules
+dist
+.env.local
+.env*.local
+raw/
+.vite.log
+*.log
+# sources Blender lourdes et rendus (trop gros pour GitHub)
+blender/out/
+blender/tex/
+*.blend
+*.blend1
+# ancienne intro vidéo, plus utilisée
+public/video/intro.mp4
+plan/
+
+.vercel
