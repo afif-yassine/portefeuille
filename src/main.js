@@ -33,7 +33,23 @@ labels.setSize(innerWidth, innerHeight);
 
 const world = new World(onZone);
 const mind = new Mind(renderer, onNodePick);
-const earth = new Earth(renderer);
+let earth = new Earth(renderer); // Terre embarquée (sans clé)
+// Google Photorealistic 3D Tiles si une clé est fournie et acceptée par Google ; sinon la Terre embarquée
+let earthPick = null;
+function pickEarth() {
+  return earthPick ??= (async () => {
+    if (import.meta.env.VITE_GOOGLE_TILES_KEY) {
+      try {
+        const { GoogleEarth } = await import('./earth-google.js');
+        const g = new GoogleEarth(renderer);
+        if (await g.ready(8000)) { earth = g; return true; }
+        g.stop();
+      } catch (e) { console.warn(e); }
+      console.warn('Google 3D Tiles refusé (clé, facturation ou région) : Terre embarquée à la place.');
+    }
+    return earth.ready();
+  })();
+}
 let active = world; // scène affichée
 // qualité : on garde les effets lourds pour les machines qui suivent
 let aoAllowed = true;
@@ -249,7 +265,7 @@ const enterBtn = $('#enter');
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const loaded = document.fonts.ready.then(() => Promise.all([document.fonts.load('700 40px "Space Grotesk Variable"'), document.fonts.load('500 20px "JetBrains Mono Variable"')])).then(() => world.load(renderer, (p) => ($('#load-bar').style.width = `${Math.round(p * 100)}%`)));
 loaded.then(() => {
-  earth.ready(); // la Terre commence à se charger pendant l'écran d'accueil
+  pickEarth(); // la Terre commence à se charger pendant l'écran d'accueil
   $('#load-bar').style.width = '100%'; enterBtn.disabled = false; enterBtn.querySelector('.btn-label').textContent = 'Entrer';
 });
 enterBtn.addEventListener('click', () => { $('#gate').hidden = true; playIntro(); });
@@ -272,7 +288,7 @@ async function playIntro() {
   v2.pause(); v2.currentTime = 0; v2.style.opacity = 0;
   $('#scan-lines').innerHTML = ''; $('#scan-progress').style.width = '0';
   gsap.set('#flash', { opacity: 1 });
-  const ok = await earth.ready();
+  const ok = await pickEarth();
   if (step !== introStep) return;
   if (!ok) { gsap.to('#flash', { opacity: 0, duration: 0.6 }); return startScan(); } // pas de clé ou pas de réseau : directement le scan
   running = true; clock.getDelta(); show(earth); earth.startGlobe();

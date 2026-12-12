@@ -4,7 +4,7 @@ Portfolio interactif en 3D temps réel de **Yassine Afif**, développeur Full-St
 
 Au lieu d'une page classique, le visiteur vit une petite expérience de jeu vidéo :
 
-1. **La Terre en 3D** : on la fait tourner à la souris, puis la caméra plonge sur Paris jusqu'à la tour Eiffel (vraies données 3D de Google).
+1. **La Terre en 3D** : on la fait tourner à la souris, puis la caméra plonge sur Paris jusqu'à la tour Eiffel (vraies images satellite).
 2. **Vol jusqu'à l'est de Paris**, puis scan du visage.
 3. **Le bureau 3D** : on y déplace un avatar à mon image, avec quatre zones :
    - **Compétences** : plongée dans un cerveau 3D. Chaque lobe représente un domaine (Backend, Frontend, DevOps, Soft skills), et les projets tournent autour.
@@ -27,7 +27,7 @@ Une **vue classique** (texte simple) est disponible à tout moment pour les recr
 ## Stack technique
 
 - **Three.js** : rendu 3D, post-traitement (bloom, occlusion ambiante, étalonnage), qualité adaptative selon la machine
-- **3d-tiles-renderer** + **Google Photorealistic 3D Tiles** : la Terre et Paris en 3D
+- **La Terre et Paris en 3D** : NASA Blue Marble + Copernicus Sentinel-2 (embarqués), ou en option **3d-tiles-renderer** + **Google Photorealistic 3D Tiles**
 - **GSAP** : animations et transitions
 - **Vite** : build et serveur de développement
 - **Blender** (scripts Python dans `blender/`) : avatar, rig et export GLB
@@ -40,13 +40,15 @@ npm install
 npm run dev
 ```
 
-La Terre et Paris en 3D ont besoin d'une clé API Google Maps Platform (Map Tiles API). Crée un fichier `.env.local` à la racine :
+La Terre et Paris en 3D fonctionnent **sans aucune clé** : le globe utilise l'imagerie NASA Blue Marble et la descente sur Paris une image satellite Copernicus Sentinel-2 (17 août 2025, sans nuages), embarquées dans `public/earth/`.
+
+Option : avec une clé Google Maps Platform (Map Tiles API) acceptée par Google, le site affiche à la place les Google Photorealistic 3D Tiles. Crée un fichier `.env.local` à la racine :
 
 ```
 VITE_GOOGLE_TILES_KEY=ta_clé
 ```
 
-Sans clé, le site fonctionne quand même : l'intro passe directement au scan, puis au bureau.
+Si Google refuse la clé (par exemple pour un compte facturé dans l'Espace économique européen, où les tuiles 3D ne sont plus proposées), le site bascule automatiquement sur la Terre embarquée.
 
 > La clé finit dans le JavaScript publié. Restreins-la toujours à ton nom de domaine (référents HTTP) dans la Google Cloud Console avant de mettre le site en ligne.
 
